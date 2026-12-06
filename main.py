@@ -4,12 +4,13 @@
 Pure standard library. Renders a chibi puppy (huge head filling the frame
 with a curious head tilt, cream blaze and a solid caramel eye patch,
 soft shaded fur and gradient irises with sparkle highlights, one ear
-flipped up with a big teal bow, both paws holding one big heart up to
-the viewer with the near paw oversized toward the viewer, an open happy
-smile with the tongue resting inside, sitting body with readable feet and a tail
-curling up beside it) over a soft mint vignetted backdrop, with
-span-filled shapes at 2x, downsamples for smooth edges, and writes
-/output/entry.png. Deterministic: no randomness, no clock, no network.
+flipped up with a big teal bow, both front paws holding one big heart
+up to the viewer with the near paw oversized toward the viewer, an open
+happy smile with the tongue resting inside, a simple sitting body and a
+tail curling up beside it) over a deep teal-navy night backdrop with a
+warm halo behind the head, with span-filled shapes at 2x, downsamples
+for smooth edges, and writes /output/entry.png. Deterministic: no
+randomness, no clock, no network.
 """
 
 import math
@@ -18,16 +19,17 @@ import struct
 import sys
 import zlib
 
-S = 2            # supersampling factor
+S = 2            # supersampling factor (2x render, downsampled to 1024)
 W = H = 1024     # final image size
 CW, CH = W * S, H * S
 
-# palette (soft mint backdrop so the warm golden fur pops at small sizes;
-# mint is the complement of the pink heart, so both read instantly)
-MINT_TOP = (196, 238, 214)
-MINT_BOT = (138, 214, 182)
-HALO = (255, 250, 222)
-DOT = (232, 250, 238)
+# palette (deep teal-navy night backdrop so the warm golden fur, the
+# teal bow and the pink heart all pop at small sizes; a warm cream halo
+# behind the head keeps the silhouette separated from the dark)
+NAVY_TOP = (28, 66, 86)
+NAVY_BOT = (13, 34, 50)
+HALO = (252, 240, 205)
+DOT = (196, 224, 232)
 FUR = (248, 196, 116)        # golden puppy fur
 FUR_LIGHT = (252, 219, 166)
 FUR_SHADOW = (224, 164, 88)  # cheek tuft strokes, haunch creases
@@ -44,8 +46,8 @@ TONGUE = (246, 140, 156)
 TONGUE_DK = (214, 110, 128)
 PINK = (242, 128, 148)
 PINK_SOFT = (250, 183, 190)
-BOW = (16, 172, 184)         # saturated teal: pops against gold fur and pink heart
-BOW_DK = (8, 118, 134)
+BOW = (22, 188, 200)         # bright teal: stays readable on navy, gold fur and pink heart
+BOW_DK = (10, 128, 146)
 LEAF = (120, 178, 110)
 GOLD = (250, 200, 90)
 WHITE = (255, 255, 255)
@@ -240,7 +242,11 @@ def shade_head():
                 glow = 0.0
             bs = (ly - 548) / 252
             bs = 0.0 if bs < 0 else (1.0 if bs > 1 else bs)
-            f = 1.0 + 0.14 * glow - 0.17 * bs * bs
+            # gentle falloff toward the right side of the head so the
+            # light clearly comes from the upper left, like the moon
+            rs = (lx - 560) / 330
+            rs = 0.0 if rs < 0 else (1.0 if rs > 1 else rs)
+            f = 1.0 + 0.18 * glow - 0.20 * bs * bs - 0.08 * rs * rs
             for yy in (y, y + 1):
                 if yy >= CH:
                     continue
@@ -273,53 +279,60 @@ def tail():
 
 
 def background():
-    # vertical mint gradient with a smooth radial vignette baked in:
-    # corners deepen toward a rich teal-green so the face stays the hero
+    # vertical teal-navy gradient with a smooth radial vignette baked
+    # in: corners deepen toward near-black teal so the warm face, the
+    # teal bow and the pink heart all pop like a night portrait
     cx, cy = CW / 2, CH / 2
     maxd2 = cx * cx + cy * cy
-    dark = (52, 122, 102)
+    dark = (5, 18, 30)
     for y in range(CH):
         t = y / CH
-        br = MINT_TOP[0] + (MINT_BOT[0] - MINT_TOP[0]) * t
-        bg_ = MINT_TOP[1] + (MINT_BOT[1] - MINT_TOP[1]) * t
-        bb = MINT_TOP[2] + (MINT_BOT[2] - MINT_TOP[2]) * t
+        br = NAVY_TOP[0] + (NAVY_BOT[0] - NAVY_TOP[0]) * t
+        bg_ = NAVY_TOP[1] + (NAVY_BOT[1] - NAVY_TOP[1]) * t
+        bb = NAVY_TOP[2] + (NAVY_BOT[2] - NAVY_TOP[2]) * t
         dy2 = (y - cy) * (y - cy)
         row = canvas[y]
         for x in range(CW):
             d2 = ((x - cx) * (x - cx) + dy2) / maxd2
-            v = d2 * d2 * 0.40
+            v = d2 * d2 * 0.45
             i = x * 3
             row[i] = int(br + (dark[0] - br) * v)
             row[i + 1] = int(bg_ + (dark[1] - bg_) * v)
             row[i + 2] = int(bb + (dark[2] - bb) * v)
-    # pale halo disc behind the head for instant silhouette separation
+    # warm halo behind the head for instant silhouette separation
+    # against the dark: a clean moonlit disc the golden fur sits inside
     ellipse(512, 440, 410, 378, HALO)
-    ellipse(512, 440, 338, 310, (255, 254, 240))
-    for i in range(30):
+    ellipse(512, 440, 338, 310, (255, 250, 232))
+    # tiny stars scattered on the open night, kept off the halo
+    for i in range(34):
         x = (i * 173) % 1024
         y = (i * 269) % 1024
-        if math.hypot(x - 512, y - 430) > 380:
-            circle(x, y, 7, DOT)
-    # soft ground shadow under the sitting body (no grass band)
-    alpha_ellipse(512, 972, 330, 46, (38, 110, 88), 0.38)
-    alpha_ellipse(512, 962, 240, 32, (38, 110, 88), 0.30)
-    for sx, sy, sr in ((150, 210, 20), (905, 420, 13), (105, 470, 12)):
-        star(sx, sy, sr, GOLD)
-    # only three drifting petals, placed on open mint so none hides
-    # behind an ear: decoration stays quiet behind the hero
-    for px, py, pd in ((64, 262, 30), (958, 612, -25), (80, 852, 55)):
-        ellipse_rot(px, py, 17, 9, pd, (255, 198, 186))
+        if math.hypot(x - 512, y - 430) > 390:
+            circle(x, y, 5, DOT)
+    for sx, sy, sr in ((150, 210, 16), (905, 420, 11), (105, 470, 10),
+                       (940, 150, 9), (70, 700, 9)):
+        star(sx, sy, sr, (255, 226, 150))
+    # moonlit ground: a pale pool of light under the sitting body with
+    # a soft contact shadow inside it (no grass band, no snow gag)
+    alpha_ellipse(512, 984, 360, 52, (176, 208, 222), 0.30)
+    alpha_ellipse(512, 974, 250, 34, (8, 26, 40), 0.42)
 
 
 def puppy():
-    # small sun with rays and a cloud: quiet scene dressing that stays
-    # behind the two icons (bow and heart)
-    star(104, 104, 62, (255, 196, 84))
-    alpha_ellipse(104, 104, 46, 46, (255, 214, 110), 0.45)
-    circle(104, 104, 34, (255, 206, 92))
-    ellipse(856, 76, 66, 22, WHITE)
-    ellipse(900, 65, 46, 18, WHITE)
-    ellipse(812, 69, 40, 17, WHITE)
+    # crescent moon and a soft night cloud: quiet scene dressing that
+    # stays behind the two icons (bow and heart). The crescent is one
+    # polygon from two arcs meeting at the circles' intersection
+    # points, so its tips are clean on any backdrop tone
+    moon = []
+    for i in range(25):
+        a = math.radians(-34.8 - 274.2 * i / 24)
+        moon.append((104 + 44 * math.cos(a), 104 + 44 * math.sin(a)))
+    for i in range(25):
+        a = math.radians(69.3 + 244.4 * i / 24)
+        moon.append((118 + 35 * math.cos(a), 102 + 35 * math.sin(a)))
+    polygon(moon, (255, 240, 200))
+    star(856, 74, 10, (255, 226, 150))
+    star(920, 110, 7, (196, 224, 232))
 
     # ears first, strongly asymmetric for the tilt: the low-side ear
     # (viewer left) droops lower and longer, the high-side ear flips up
@@ -337,30 +350,24 @@ def puppy():
     alpha_rot(138, 706, 72, 84, 18, CARAMEL_DK, 0.20)
     alpha_rot(924, 306, 62, 62, -52, CARAMEL_DK, 0.16)
 
-    # sitting body: tail behind, torso, cream belly, the near forearm
-    # tucked behind the right foot, two haunches set off by crease
-    # lines, and forward-facing feet resting on the soft ground shadow
+    # sitting body kept simple: tail behind, torso, cream belly, two
+    # haunches set off by crease lines. No feet pads: the bottom third
+    # is one gesture (two front paws + the held heart), so nothing
+    # competes with the heart at small sizes
     tail()
     outlined_ellipse(512, 922, 308, 196, FUR, 9)
     ellipse(512, 952, 196, 138, CREAM)
+    # soft body shading in the same upper-left light as the head
+    alpha_ellipse(420, 876, 150, 82, WHITE, 0.10)
+    alpha_ellipse(512, 992, 262, 58, CARAMEL_DK, 0.12)
     thick_line(702, 996, 644, 930, 102, OUTLINE)
     thick_line(702, 996, 644, 930, 86, FUR)
     outlined_ellipse(252, 940, 118, 96, FUR, 8)
     outlined_ellipse(772, 940, 118, 96, FUR, 8)
     arc(252, 944, 102, 80, -52, 52, 6, FUR_SHADOW)
     arc(772, 944, 102, 80, 128, 232, 6, FUR_SHADOW)
-    alpha_ellipse(252, 982, 92, 38, CARAMEL_DK, 0.12)
-    alpha_ellipse(772, 982, 92, 38, CARAMEL_DK, 0.12)
-    # feet: soles facing the viewer in the same paw language as the
-    # held-heart paws (three toe beans over a pad), angled slightly
-    # outward, so the sitting pose reads at a glance
-    outlined_rot(232, 966, 82, 50, -8, CREAM, 7)
-    outlined_rot(798, 966, 82, 50, 8, CREAM, 7)
-    ellipse(230, 980, 24, 14, PINK)
-    ellipse(800, 980, 24, 14, PINK)
-    for bx, by in ((200, 952), (232, 944), (264, 952),
-                   (766, 952), (798, 944), (830, 952)):
-        circle(bx, by, 8, PINK)
+    alpha_ellipse(252, 998, 92, 26, CARAMEL_DK, 0.10)
+    alpha_ellipse(772, 998, 92, 26, CARAMEL_DK, 0.10)
 
     # head filling the frame, silhouette itself tilted with the face
     outlined_rot(HCX, HCY, 362, 322, TILT, FUR, 10)
@@ -463,7 +470,9 @@ def puppy():
 
     # iconic head element: a big saturated teal bow on the flipped ear,
     # tipped with the head tilt, with a soft shade under each loop so
-    # it reads as ribbon rather than a flat sticker
+    # it reads as ribbon rather than a flat sticker. A faint warm glow
+    # behind the bow keeps the teal loops readable on the navy night
+    alpha_ellipse(802, 192, 216, 112, (255, 244, 214), 0.15)
     outlined_rot(712, 176, 102, 64, -30, BOW, 9)
     outlined_rot(888, 194, 102, 64, 4, BOW, 9)
     alpha_rot(716, 200, 84, 40, -30, BOW_DK, 0.38)
@@ -501,10 +510,11 @@ def puppy():
 
 
 def foreground():
-    # quiet foreground: one tiny grass tuft at the bottom-left corner
+    # quiet foreground: two tiny star sparkles low in the corners
     # (the tail owns the bottom-right), nothing else competes with
     # the face, bow and heart
-    arc(96, 1002, 20, 24, 215, 325, 6, LEAF)
+    star(96, 992, 11, (255, 226, 150))
+    star(150, 1010, 7, (196, 224, 232))
 
 
 def downsample():
